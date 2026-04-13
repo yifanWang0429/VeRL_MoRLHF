@@ -1,0 +1,68 @@
+# ============================================================
+# Stage 2 GNN 偏好分析器 — 训练配置文件
+# 修改此文件后直接运行 train_gnn_analyzer.py 即可生效
+# ============================================================
+
+# ── Stage 1 检查点 ─────────────────────────────────────────
+stage1:
+  dir:              "./preference_extractor_ckpt/run_20260413_204812"  # encoder.pt / mlp.pt 所在目录
+  encoder_filename: "encoder.pt"
+  mlp_filename:     "mlp.pt"
+  base_model_name:  "xlm-roberta-base"
+
+# ── 偏好目标维度（与 Stage 1 保持严格一致）──────────────────
+objectives:
+  num: 4
+  names:
+    - "Helpfulness"           # annotations.helpfulness
+    - "Honesty"               # annotations.honesty
+    - "InstructionFollowing"  # annotations.instruction_following
+    - "Truthfulness"          # annotations.truthfulness
+
+# ── Stage 2 网络结构 ───────────────────────────────────────
+model:
+  # node_input_dim = h_ctx(768) + W_init_scalar(1) = 769，一般不需要改
+  node_input_dim:   769
+  hidden_dim:       128
+  gat_heads_layer1: 4   # GAT 第一层头数（多头捕捉多角度关系）
+  gat_heads_layer2: 1   # GAT 第二层头数（1 头便于可视化注意力矩阵）
+
+# ── 训练超参 ────────────────────────────────────────────────
+training:
+  batch_size:   32
+  num_epochs:   10
+  grad_clip:    1.0
+  max_length:   256     # Tokenizer 最大长度
+
+# ── 优化器 ─────────────────────────────────────────────────
+optimizer:
+  lr:           1.0e-3  # Stage 2 (GNNAnalyzer) 学习率
+  weight_decay: 1.0e-2
+  scheduler:    "cosine"
+
+# ── 数据 ───────────────────────────────────────────────────
+data:
+  # 指向 Stage 1 生成的 JSONL 缓存文件
+  # 文件名格式：ultrafeedback_cache_n{N}.jsonl 或 ultrafeedback_cache_full.jsonl
+  jsonl_path:  "./preference_extractor_ckpt/ultrafeedback_cache_full.jsonl"
+  val_ratio:   0.1
+  num_workers: 4
+  random_seed: 42
+
+# ── 输出 & 日志 ─────────────────────────────────────────────
+output:
+  dir:               "./ckpt_stage2"
+  gnn_filename:      "gnn_analyzer.pt"
+  log_every_n_steps: 10     # 每隔 N 步向 W&B 记录一次 step 级指标
+
+# ── 设备 ───────────────────────────────────────────────────
+device:
+  use_cuda:  true
+  cuda_id:   0          # 单卡训练时使用的 GPU 编号（0-7）
+
+# ── Weights & Biases ───────────────────────────────────────
+wandb:
+  enabled:  true
+  project:  "preference-gnn-analyzer"
+  run_name: null        # null = wandb 自动生成
+  entity:   null        # null = 使用你的默认 entity

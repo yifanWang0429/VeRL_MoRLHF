@@ -1,0 +1,60 @@
+# ============================================================
+# 多目标偏好权重提取器 — 训练配置文件
+# 修改此文件后直接运行 train_preference_extractor.py 即可生效
+# ============================================================
+
+# ── 模型 ──────────────────────────────────────────────────
+model:
+  name: "xlm-roberta-base"    # 基座模型（HuggingFace 模型名或本地路径）
+  num_objectives: 4
+  objective_names:            # K 个偏好维度名称（与 UltraFeedback annotations 字段一一对应）
+    - "Helpfulness"           # annotations.helpfulness.Rating  (1~5)
+    - "Honesty"               # annotations.honesty.Rating      (1~5)
+    - "InstructionFollowing"  # annotations.instruction_following.Rating (1~5)
+    - "Truthfulness"          # annotations.truthfulness.Rating (1~5)
+
+# ── 训练超参 ───────────────────────────────────────────────
+training:
+  batch_size: 32
+  num_epochs: 10
+  max_length: 256             # Tokenizer 最大长度（超出截断）
+  grad_clip: 1.0              # 梯度裁剪范数上限
+
+# ── 分层学习率（Expert Constraint #2） ──────────────────────
+# Encoder 用小 LR 防止灾难性遗忘；MLP 用大 LR 快速收敛
+optimizer:
+  encoder_lr:   1.0e-5        # 预训练 Encoder 学习率
+  mlp_lr:       1.0e-4        # 随机初始化 MLP 头学习率
+  weight_decay: 1.0e-2        # AdamW 权重衰减
+  scheduler: "cosine"         # 学习率调度策略（cosine / linear / constant）
+
+# ── 数据 ──────────────────────────────────────────────────
+data:
+  dataset_name: "openbmb/UltraFeedback"
+  val_ratio:    0.1           # 验证集比例
+  num_workers:  4             # DataLoader 并行 worker 数
+  max_samples:  null        # 快速实验：500 条；设为 null 使用全量 (~64k)
+  random_seed:  42
+
+# ── 保存 & 日志 ────────────────────────────────────────────
+output:
+  dir:              "./preference_extractor_ckpt"
+  encoder_filename: "encoder.pt"
+  mlp_filename:     "mlp.pt"
+  cache_filename:   "ultrafeedback_cache.jsonl"
+  log_every_n_steps: 10       # 每隔 N 步打印一次训练 loss
+
+# ── 设备 ──────────────────────────────────────────────────
+device:
+  use_cuda:  true
+  cuda_id:   0                # 单卡训练时指定 GPU 编号（0-7）
+  # 若要多卡 DataParallel，设置 data_parallel: true
+  data_parallel: true
+
+# ── Weights & Biases ──────────────────────────────────────
+# enabled: false 时完全跳过，不需要 wandb 账号也能跑
+wandb:
+  enabled:  true
+  project:  "preference-weight-extractor"
+  run_name: null              # null = wandb 自动生成（如 "copper-fog-42"）
+  entity:   null              # null = 使用你的默认 entity（个人账号）

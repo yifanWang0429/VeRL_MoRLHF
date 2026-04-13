@@ -1,0 +1,58 @@
+# ============================================================
+# 多维度奖励模型训练配置
+# 基于 Qwen2.5-0.5B 为 UltraFeedback 的 4 个偏好维度
+# 各训练一个 Bradley-Terry 奖励模型
+# ============================================================
+
+# ── 模型 ──────────────────────────────────────────────────
+model:
+  name: "Qwen/Qwen2.5-0.5B"
+  torch_dtype: "bfloat16"       # bfloat16 / float16 / float32
+  num_objectives: 4
+  objective_names:
+    - "Helpfulness"
+    - "Honesty"
+    - "InstructionFollowing"
+    - "Truthfulness"
+
+# ── 训练超参 ──────────────────────────────────────────────
+training:
+  batch_size: 4                 # 每 GPU 的 micro batch size
+  gradient_accumulation_steps: 8  # 有效 batch = 4 × 8 = 32
+  num_epochs: 1                 # 1 epoch 通常足够（数据量大）
+  lr: 1.0e-5                    # 全参数微调学习率
+  weight_decay: 0.01
+  warmup_ratio: 0.05            # warmup 占总步数的比例
+  max_length: 512               # prompt + response 最大 token 长度
+  grad_clip: 1.0
+
+# ── 数据 ──────────────────────────────────────────────────
+data:
+  min_rating_diff: 1.0          # 只取 rating 差 ≥ 1 的偏好对（过滤噪声）
+  max_pairs_per_prompt: 3       # 每个 prompt 每维度最多取 N 个偏好对
+  val_ratio: 0.05               # 验证集比例
+  max_prompts: null             # null = 使用全量 (~64k prompts)；设小值可快速试跑
+  num_workers: 4
+  random_seed: 42
+  cache_dir: "./ckpt_dimension_rms"   # 偏好对缓存目录
+
+# ── 输出 ──────────────────────────────────────────────────
+output:
+  dir: "./ckpt_dimension_rms"
+  log_every_n_steps: 20
+
+# ── 设备 ──────────────────────────────────────────────────
+device:
+  use_cuda: true
+  cuda_id: 0                    # 单卡训练使用的 GPU 编号
+
+# ── W&B ──────────────────────────────────────────────────
+wandb:
+  enabled: true
+  project: "dimension-reward-models"
+  entity: null
+
+# ── 可选：只训练某些维度（注释掉则训练全部 4 个）──────────
+# train_dimensions:
+#   - "Helpfulness"
+#   - "Honesty"
